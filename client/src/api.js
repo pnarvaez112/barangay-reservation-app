@@ -17,3 +17,4 @@ export const getFacilities = () => request(`${API}/facilities`);
 export const getResidents = () => request(`${API}/residents`);
 export const createReservation = (data) => request(`${API}/reservations`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
 export const updateReservation = (id, data) => request(`${API}/reservations/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+export const getOfficials = () => request(`${API}/officials`);

@@ -14,10 +14,12 @@ app.get("/api/reservations", async (req, res) => {
       SELECT r.reservation_id, r.purpose, r.status, r.start_ts, r.end_ts,
              r.resident_id, r.facility_id,
              f.facility_name,
-             res.first_name || ' ' || res.last_name AS resident_name
+             res.first_name || ' ' || res.last_name AS resident_name,
+             p.purok_name
       FROM brgy.reservation r
       JOIN brgy.facility f ON f.facility_id = r.facility_id
       JOIN brgy.resident res ON res.resident_id = r.resident_id
+      JOIN brgy.purok p ON p.purok_id = res.purok_id
       ORDER BY r.start_ts DESC
     `);
     res.json(rows);
@@ -47,14 +49,24 @@ app.get("/api/residents", async (req, res) => {
   }
 });
 
+// --- GET OFFICIALS FOR DROPDOWN ---
+app.get("/api/officials", async (req, res) => {
+  try {
+    const { rows } = await pool.query("SELECT official_id, official_name FROM brgy.official ORDER BY official_name");
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: "Could not load officials" });
+  }
+});
+
 // --- CREATE (POST) ---
 app.post("/api/reservations", async (req, res) => {
-  const { resident_id, facility_id, purpose, start_ts, end_ts, status } = req.body;
+  const { resident_id, facility_id, official_id, purpose, start_ts, end_ts, status } = req.body;
   try {
     const { rows } = await pool.query(`
-      INSERT INTO brgy.reservation (resident_id, facility_id, purpose, start_ts, end_ts, status)
-      VALUES ($1, $2, $3, $4, $5, $6) RETURNING *
-    `, [resident_id, facility_id, purpose, start_ts, end_ts, status || 'Pending']);
+      INSERT INTO brgy.reservation (resident_id, facility_id, official_id, purpose, start_ts, end_ts, status)
+      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *
+    `, [resident_id, facility_id, official_id || null, purpose, start_ts, end_ts, status || 'Pending']);
     res.status(201).json(rows[0]);
   } catch (err) {
     if (err.code === "23P01") return res.status(400).json({ errors: ["Time slot overlaps with an existing booking."] });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getReservations, deleteReservation, getFacilities, getResidents, createReservation, updateReservation } from "./api.js";
+import { getReservations, deleteReservation, getFacilities, getResidents, createReservation, updateReservation, getOfficials } from "./api.js";
 import ReservationTable from "./components/ReservationTable.jsx";
 import ReservationForm from "./components/ReservationForm.jsx";
 
@@ -7,22 +7,25 @@ export default function App() {
   const [items, setItems] = useState([]);
   const [residents, setResidents] = useState([]);
   const [facilities, setFacilities] = useState([]);
+  const [officials, setOfficials] = useState([]);
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
   
-  // Form state
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  
+  const [currentTab, setCurrentTab] = useState("Reservations"); 
 
-  // Load data when page opens
   useEffect(() => {
-    Promise.all([getReservations(), getResidents(), getFacilities()])
-      .then(([resData, resList, facList]) => {
+    Promise.all([getReservations(), getResidents(), getFacilities(), getOfficials()])
+      .then(([resData, resList, facList, offList]) => {
         setItems(resData);
         setResidents(resList);
         setFacilities(facList);
+        setOfficials(offList);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -40,21 +43,16 @@ export default function App() {
   async function handleSave(formData) {
     try {
       if (editingItem) {
-        // Update
-        const updated = await updateReservation(editingItem.reservation_id, formData);
-        // Refresh the list from server to get the joined names
-        const freshData = await getReservations();
-        setItems(freshData);
+        await updateReservation(editingItem.reservation_id, formData);
       } else {
-        // Create
         await createReservation(formData);
-        const freshData = await getReservations();
-        setItems(freshData);
       }
+      const freshData = await getReservations();
+      setItems(freshData);
       setIsFormOpen(false);
       setEditingItem(null);
     } catch (err) {
-      throw err; // Pass to the form to display the error
+      throw err;
     }
   }
 
@@ -63,52 +61,174 @@ export default function App() {
     setIsFormOpen(true);
   }
 
-  const shown = items.filter((item) =>
-    item.purpose.toLowerCase().includes(search.toLowerCase()) ||
-    item.resident_name.toLowerCase().includes(search.toLowerCase())
-  );
+  const shown = items.filter((item) => {
+    const matchesSearch = item.purpose.toLowerCase().includes(search.toLowerCase()) ||
+                          item.resident_name.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = statusFilter === "All" || item.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
 
-  if (loading) return <div className="container"><p>Loading reservations...</p></div>;
-  if (error) return <div className="container"><p style={{ color: "red" }}>Error: {error}</p></div>;
+  const totalCount = items.length;
+  const pendingCount = items.filter(i => i.status === "Pending").length;
+  const approvedCount = items.filter(i => i.status === "Approved").length;
+  const facilityCount = facilities.length;
+
+  if (loading) return <div style={{ padding: "2rem" }}>Loading dashboard...</div>;
+  if (error) return <div style={{ padding: "2rem", color: "red" }}>Error: {error}</div>;
 
   return (
-    <div className="container" style={{ marginTop: "20px" }}>
-      
-      {/* Navigation / Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-        <h1 style={{ margin: 0 }}>Barangay Reservations</h1>
-        {!isFormOpen && (
-          <button 
-            onClick={() => { setEditingItem(null); setIsFormOpen(true); }} 
-            style={{ padding: "10px 20px", backgroundColor: "var(--color-primary)", color: "white", border: "none", borderRadius: "8px", cursor: "pointer", fontWeight: "bold" }}
-          >
-            + Add Reservation
-          </button>
-        )}
+    <div className="app-layout">
+      {/* Sidebar */}
+      <div className="sidebar">
+        <h2>Barangay Bagumbayan Pequeño</h2>
+        <p>Resident Portal</p>
+        <div className="sidebar-nav">
+          <a href="#" className={currentTab === "Reservations" ? "active" : ""} onClick={() => setCurrentTab("Reservations")}>
+            Reservations <span className="count">{totalCount}</span>
+          </a>
+          <a href="#" className={currentTab === "Facilities" ? "active" : ""} onClick={() => setCurrentTab("Facilities")}>
+            Facilities <span className="count">{facilityCount}</span>
+          </a>
+        </div>
       </div>
 
-      {isFormOpen ? (
-        <ReservationForm 
-          onClose={() => { setIsFormOpen(false); setEditingItem(null); }} 
-          onSave={handleSave}
-          initialData={editingItem}
-          residents={residents}
-          facilities={facilities}
-        />
-      ) : (
-        <>
-          <div style={{ marginBottom: "1rem" }}>
-            <input
-              type="search"
-              placeholder="Search purpose or resident..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ padding: "8px", width: "100%", maxWidth: "300px", border: "1px solid #ccc", borderRadius: "8px" }}
+      {/* Main Content */}
+      <div className="main-content">
+        <div className="top-nav">
+          <div className="top-nav-tabs">
+            <span className={currentTab === "Reservations" ? "active" : ""} onClick={() => setCurrentTab("Reservations")}>Reservations</span>
+            <span className={currentTab === "Facilities" ? "active" : ""} onClick={() => setCurrentTab("Facilities")}>Facilities</span>
+          </div>
+          
+          {/* Button aligned perfectly to the right */}
+          <div style={{ display: "flex", alignItems: "center" }}>
+            {currentTab === "Reservations" && !isFormOpen && (
+              <button 
+                onClick={() => { setEditingItem(null); setIsFormOpen(true); }} 
+                className="btn btn-primary"
+                style={{ marginBottom: "0.75rem" }} /* Added inline margin to match the CSS */
+              >
+                Reserve Facility
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Page Content */}
+        {currentTab === "Facilities" ? (
+          <>
+            <div className="page-header">
+               <h1>Facilities</h1>
+               <p>View and manage all available barangay venues.</p>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "1.5rem", marginTop: "1rem" }}>
+              {facilities.map(f => (
+                <div key={f.facility_id} className="stat-card" style={{ padding: "1.5rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+                  <div style={{ width: "48px", height: "48px", backgroundColor: "#eef2ff", color: "var(--color-primary)", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.5rem" }}>
+                    🏢
+                  </div>
+                  <div>
+                    <h3 style={{ fontSize: "1.125rem", marginBottom: "0.25rem" }}>{f.facility_name}</h3>
+                    <p style={{ fontSize: "0.875rem", color: "var(--color-text-muted)" }}>Available for reservation</p>
+                  </div>
+                  <button 
+                    className="btn btn-secondary" 
+                    style={{ marginTop: "auto", width: "100%" }}
+                    onClick={() => { 
+                      setCurrentTab("Reservations"); 
+                      setEditingItem(null); 
+                      setIsFormOpen(true); 
+                    }}
+                  >
+                    Book this Venue
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : isFormOpen ? (
+          <div className="card" style={{ padding: "2rem" }}>
+            <ReservationForm 
+              onClose={() => { setIsFormOpen(false); setEditingItem(null); }}
+              onSave={handleSave}
+              initialData={editingItem}
+              residents={residents}
+              facilities={facilities}
+              officials={officials}
             />
           </div>
-          <ReservationTable items={shown} onDelete={handleDelete} onEdit={handleEdit} />
-        </>
-      )}
+        ) : (
+          <>
+            <div className="page-header">
+              <h1>Facility Reservations</h1>
+              <p>Browse resident bookings, review pending requests, and manage venue reservations.</p>
+            </div>
+
+            <div className="stats-grid-new">
+              <div className="stat-card large-card">
+                <p>Total Reservations</p>
+                <h3 style={{ fontSize: "2.5rem", marginBottom: "1.5rem" }}>{totalCount}</h3>
+                
+                <div style={{ marginTop: "1rem" }}>
+                  <h4 style={{ fontSize: "0.875rem", color: "var(--color-text-muted)", marginBottom: "1rem", fontWeight: "600" }}>Recent Activity</h4>
+                  {items.slice(0, 3).map((item, idx) => (
+                    <div key={idx} style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "0.5rem", marginBottom: "0.5rem" }}>
+                      <span style={{ fontSize: "0.875rem", fontWeight: "500" }}>{item.purpose}</span>
+                      <span style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>{item.resident_name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="small-cards-stack">
+                <div className="stat-card">
+                  <p>Pending Review</p>
+                  <h3>{pendingCount}</h3>
+                </div>
+                <div className="stat-card">
+                  <p>Approved Bookings</p>
+                  <h3>{approvedCount}</h3>
+                </div>
+                <div className="stat-card">
+                  <p>Community Venues</p>
+                  <h3>{facilityCount}</h3>
+                </div>
+              </div>
+            </div>
+
+            {/* COMBINED SEARCH AND FILTERS IN ONE LINE */}
+            <div className="filters-container">
+              <div className="search-wrapper">
+                <svg className="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input
+                  type="search"
+                  className="search-bar"
+                  placeholder="Search purpose, resident, or purok..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              
+              <div className="status-pills">
+                {["All", "Pending", "Approved", "Completed", "Cancelled"].map(status => (
+                  <button 
+                    key={status}
+                    className={`pill ${statusFilter === status ? "active" : ""}`}
+                    onClick={() => setStatusFilter(status)}
+                  >
+                    {status}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="table-card">
+              <ReservationTable items={shown} onDelete={handleDelete} onEdit={handleEdit} />
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
